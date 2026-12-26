@@ -1,0 +1,4 @@
+kali-tweaks==2026.2.0
+packaging==26.3
+python-apt==3.1.0+b2
+wheel==0.48.0
