@@ -1,0 +1,90 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AI DevOps Incident Analyzer</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            padding: 40px;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 180px;
+            padding: 12px;
+            box-sizing: border-box;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+
+        pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <h1>AI DevOps Incident Analyzer</h1>
+
+    <p>Submit your application logs to identify potential problems.</p>
+
+    <textarea id="logs"
+        placeholder="Paste your application logs here..."></textarea>
+
+    <button onclick="analyzeLogs()">Analyze Logs</button>
+
+    <h2>AI Analysis Result</h2>
+
+    <pre id="result">Your analysis will appear here.</pre>
+
+</div>
+
+<script>
+async function analyzeLogs() {
+
+    const logs = document.getElementById("logs").value;
+    const result = document.getElementById("result");
+
+    result.textContent = "Analyzing logs...";
+
+    try {
+        const response = await fetch("/analyze", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({logs: logs})
+        });
+
+        const data = await response.json();
+
+        result.textContent = response.ok
+            ? data.analysis
+            : data.error;
+
+    } catch (error) {
+        result.textContent = "Unable to connect to the application.";
+    }
+}
+</script>
+</body>
+</html>
