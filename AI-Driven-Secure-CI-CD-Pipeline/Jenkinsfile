@@ -30,7 +30,9 @@ pipeline {
 
         // 2. Install Dependencies
         stage('Install Dependencies') {
-            steps {
+            steps 
+			
+			  dir('AI-Driven-Secure-CI-CD-Pipeline') {
         		sh '''
             		set -eux
 				            echo "STEP 1: Python version"
