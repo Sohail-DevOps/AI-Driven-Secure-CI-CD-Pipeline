@@ -21,7 +21,7 @@ pipeline {
     stages {
 
         // 1. Checkout Source Code
-        stage('Checkout') {
+        stage('Git Checkout') {
             steps {
                 git branch: 'main',
                     credentialsId: 'github-ssh',
@@ -30,7 +30,7 @@ pipeline {
         }
 
         // 2. Install Dependencies
-        stage('Install Dependencies') {
+        stage('Installing Dependencies & Building Env') {
             steps {
                 dir('AI-Driven-Secure-CI-CD-Pipeline') {
                     sh '''
@@ -83,7 +83,7 @@ pipeline {
         // }
 
         // 4. Trivy Filesystem Security Scan
-        stage('Trivy Filesystem Scan') {
+        stage('Trivy Filesystem Scaning') {
             steps {
                 dir('AI-Driven-Secure-CI-CD-Pipeline') {
                     sh '''
@@ -123,7 +123,7 @@ pipeline {
         }
 
         // 6. Trivy Docker Image Security Scan
-        stage('Trivy Docker Image Scan') {
+        stage('Trivy Docker Image Scanning') {
             steps {
                 dir('AI-Driven-Secure-CI-CD-Pipeline') {
                     sh '''
@@ -140,7 +140,7 @@ pipeline {
                 }
             }
         }
-        stage('Debug AWS Credentials') {
+        stage('Debuging AWS Credentials') {
             steps {
                 sh '''
                     echo "Checking AWS environment variable names only..."
@@ -155,7 +155,7 @@ pipeline {
             }
         }
         // 7. Push Docker Image to Amazon ECR
-        stage('Push to Amazon ECR') {
+        stage('Scanned Image Pushed to Amazon ECR') {
             steps {
                 sh '''
                     set -eu
@@ -194,7 +194,7 @@ pipeline {
         }
 
         // 8. Upload Security Reports to S3
-        stage('Upload Security Reports') {
+        stage('Uploading Security Reports to S3 Bucket') {
             steps {
                 dir('AI-Driven-Secure-CI-CD-Pipeline') {
                     sh '''
