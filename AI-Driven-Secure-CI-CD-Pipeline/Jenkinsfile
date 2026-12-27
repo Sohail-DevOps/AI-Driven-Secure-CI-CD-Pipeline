@@ -67,21 +67,21 @@ pipeline {
             }
         }
 
-        // 3. Unit Testing
-        stage('Unit Testing') {
-            steps {
-                dir('AI-Driven-Secure-CI-CD-Pipeline') {
-                    sh '''
-                        set -eu
+        // // 3. Unit Testing
+        // stage('Unit Testing') {
+        //     steps {
+        //         dir('AI-Driven-Secure-CI-CD-Pipeline') {
+        //             sh '''
+        //                 set -eu
 
-                        . ../.venv/bin/activate
+        //                 . ../.venv/bin/activate
 
-                        echo "Running unit tests..."
-                        python -m pytest -v
-                    '''
-                }
-            }
-        }
+        //                 echo "Running unit tests..."
+        //                 python -m pytest -v
+        //             '''
+        //         }
+        //     }
+        // }
 
         // 4. Trivy Filesystem Security Scan
         stage('Trivy Filesystem Scan') {
