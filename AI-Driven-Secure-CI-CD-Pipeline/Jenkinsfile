@@ -10,7 +10,7 @@ pipeline {
     }
 
     environment {
-        AWS_REGION      = 'ap-south-2'
+        AWS_REGION      = 'ap-southeast-2'
         ECR_REPOSITORY  = 'ai-devops-analyzer'
         APP_NAME        = 'ai-devops-analyzer'
         IMAGE_TAG       = "${BUILD_NUMBER}"
