@@ -141,7 +141,20 @@ pipeline {
                 }
             }
         }
-
+        stage('Debug AWS Credentials') {
+            steps {
+                sh '''
+                    echo "Checking AWS environment variable names only..."
+                    env | cut -d= -f1 | grep "^AWS_" | sort || true
+        
+                    echo "Checking AWS credential source..."
+                    aws configure list
+        
+                    echo "Testing AWS identity..."
+                    aws sts get-caller-identity
+                '''
+            }
+        }
         // 7. Push Docker Image to Amazon ECR
         stage('Push to Amazon ECR') {
             steps {
