@@ -8,7 +8,6 @@ pipeline {
         disableConcurrentBuilds()
         skipDefaultCheckout(true)
     }
-
     environment {
         AWS_REGION      = 'ap-southeast-2'
         ECR_REPOSITORY  = 'ai-devops-analyzer'
@@ -236,7 +235,6 @@ pipeline {
                         --value "${ECR_URI}" \
                         --overwrite \
                         --region ${AWS_REGION}
-
                     echo "SSM PARAMETER UPDATED SUCCESSFULLY"
                 '''
             }
@@ -274,7 +272,8 @@ pipeline {
                 '''
             }
         }
-
+    }
+        
     post {
 
         success {
