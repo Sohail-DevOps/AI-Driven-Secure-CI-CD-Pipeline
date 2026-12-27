@@ -1,0 +1,183 @@
+```groovy
+pipeline {
+
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        AWS_REGION       = 'ap-south-2'
+        ECR_REPOSITORY   = 'ai-devops-analyzer'
+        APP_NAME         = 'ai-devops-analyzer'
+        IMAGE_TAG        = "${BUILD_NUMBER}"
+
+        ARTIFACT_BUCKET  = 'awsdevopsbkt-1'
+        ASG_NAME         = 'ai-devops-asg'
+    }
+
+    stages {
+
+        // 1. Checkout Source Code
+        stage('Checkout') {
+            steps {
+                    git branch: 'main',
+		    credentialsId: 'github-ssh',                    
+                    url: 'git@github.com:Sohail-DevOps/AI-Driven-Secure-CI-CD-Pipeline.git'
+            }
+        }
+
+        // 2. Install Dependencies
+        stage('Install Dependencies') {
+            steps {
+                sh '''
+                    python3 -m venv .venv
+                    . .venv/bin/activate
+                    pip install --upgrade pip
+                    pip install -r requirements.txt
+                    pip install pytest
+                '''
+            }
+        }
+
+        // 3. Unit Testing
+        stage('Unit Testing') {
+            steps {
+                sh '''
+                    . .venv/bin/activate
+                    pytest -v
+                '''
+            }
+        }
+
+        // 4. Trivy Filesystem Security Scan
+        stage('Trivy Filesystem Scan') {
+            steps {
+                sh '''
+                    mkdir -p reports
+
+                    trivy fs \
+                    --scanners vuln,secret,misconfig \
+                    --severity HIGH,CRITICAL \
+                    --format json \
+                    --output reports/trivy-fs-report.json \
+                    .
+                '''
+            }
+        }
+
+        // 5. Docker Build
+        stage('Docker Build') {
+            steps {
+                sh '''
+                    docker build \
+                    -f docker/Dockerfile \
+                    -t ${APP_NAME}:${IMAGE_TAG} .
+                '''
+            }
+        }
+
+        // 6. Trivy Docker Image Security Scan
+        stage('Trivy Docker Image Scan') {
+            steps {
+                sh '''
+                    trivy image \
+                    --severity HIGH,CRITICAL \
+                    --format json \
+                    --output reports/trivy-image-report.json \
+                    ${APP_NAME}:${IMAGE_TAG}
+                '''
+            }
+        }
+
+        // 7. Push Docker Image to Amazon ECR
+        stage('Push to Amazon ECR') {
+            steps {
+                sh '''
+                    set -e
+
+                    ACCOUNT_ID=$(aws sts get-caller-identity \
+                    --query Account --output text)
+
+                    ECR_REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+
+                    ECR_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}"
+
+                    aws ecr get-login-password \
+                    --region ${AWS_REGION} | \
+                    docker login \
+                    --username AWS \
+                    --password-stdin ${ECR_REGISTRY}
+
+                    docker tag ${APP_NAME}:${IMAGE_TAG} \
+                    ${ECR_URI}:${IMAGE_TAG}
+
+                    docker push ${ECR_URI}:${IMAGE_TAG}
+                '''
+            }
+        }
+
+        // 8. Upload Security Reports to S3
+        stage('Upload Security Reports') {
+            steps {
+                sh '''
+                    aws s3 cp reports/ \
+                    s3://${ARTIFACT_BUCKET}/security-reports/build-${BUILD_NUMBER}/ \
+                    --recursive \
+                    --region ${AWS_REGION}
+                '''
+            }
+        }
+
+        // 9. Update SSM Parameter Store
+        stage('Publish Deployment Version') {
+            steps {
+                sh '''
+                    set -e
+
+                    ACCOUNT_ID=$(aws sts get-caller-identity \
+                    --query Account --output text)
+
+                    ECR_URI="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+                    aws ssm put-parameter \
+                    --name "/ai-devops/image-uri" \
+                    --type String \
+                    --value "${ECR_URI}" \
+                    --overwrite \
+                    --region ${AWS_REGION}
+                '''
+            }
+        }
+
+        // 10. Deploy Application through Auto Scaling Group
+        stage('Deploy Application') {
+            steps {
+                sh '''
+                    aws autoscaling start-instance-refresh \
+                    --auto-scaling-group-name ${ASG_NAME} \
+                    --preferences '{"MinHealthyPercentage": 50, "MaxHealthyPercentage": 100}' \
+                    --region ${AWS_REGION}
+                '''
+            }
+        }
+    }
+
+    post {
+
+        success {
+            echo 'Build, testing, security scanning and deployment completed successfully.'
+        }
+
+        failure {
+            echo 'Pipeline failed. Check Jenkins console output and security reports.'
+        }
+
+        always {
+            echo 'CI/CD pipeline execution completed.'
+        }
+    }
+}
+```
