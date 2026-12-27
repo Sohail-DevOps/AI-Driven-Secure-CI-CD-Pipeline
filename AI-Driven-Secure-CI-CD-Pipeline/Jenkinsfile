@@ -1,3 +1,4 @@
+
 pipeline {
 
     agent any
@@ -5,16 +6,17 @@ pipeline {
     options {
         timestamps()
         disableConcurrentBuilds()
+        skipDefaultCheckout(true)
     }
 
     environment {
-        AWS_REGION       = 'ap-south-2'
-        ECR_REPOSITORY   = 'ai-devops-analyzer'
-        APP_NAME         = 'ai-devops-analyzer'
-        IMAGE_TAG        = "${BUILD_NUMBER}"
+        AWS_REGION      = 'ap-south-2'
+        ECR_REPOSITORY  = 'ai-devops-analyzer'
+        APP_NAME        = 'ai-devops-analyzer'
+        IMAGE_TAG       = "${BUILD_NUMBER}"
 
-        ARTIFACT_BUCKET  = 'awsdevopsbkt-1'
-        ASG_NAME         = 'ai-devops-asg'
+        ARTIFACT_BUCKET = 'awsdevopsbkt-1'
+        ASG_NAME        = 'ai-devops-asg'
     }
 
     stages {
@@ -22,95 +24,121 @@ pipeline {
         // 1. Checkout Source Code
         stage('Checkout') {
             steps {
-                    git branch: 'main',
-		    credentialsId: 'github-ssh',                    
+                git branch: 'main',
+                    credentialsId: 'github-ssh',
                     url: 'git@github.com:Sohail-DevOps/AI-Driven-Secure-CI-CD-Pipeline.git'
             }
         }
 
         // 2. Install Dependencies
         stage('Install Dependencies') {
-            steps 
-			
-			  dir('AI-Driven-Secure-CI-CD-Pipeline') {
-        		sh '''
-            		set -eux
-				            echo "STEP 1: Python version"
-				            python3 --version
-				
-				            echo "STEP 2: Creating virtual environment"
-				            python3 -m venv .venv
-				
-				            echo "STEP 3: Activating virtual environment"
-				            . .venv/bin/activate
-				
-				            echo "STEP 4: Checking pip"
-				            python -m pip --version
-				
-				            echo "STEP 5: Upgrading pip"
-				            python -m pip install --upgrade pip
-				
-				            echo "STEP 6: Checking requirements.txt"
-				            ls -l requirements.txt
-				
-				            echo "STEP 7: Installing requirements"
-				            python -m pip install -r requirements.txt
-				
-				            echo "STEP 8: Installing pytest"
-				            python -m pip install pytest
-				
-				            echo "DEPENDENCIES INSTALLED SUCCESSFULLY"
-        '''
+            steps {
+                dir('AI-Driven-Secure-CI-CD-Pipeline') {
+                    sh '''
+                        set -eu
+
+                        echo "STEP 1: Checking Python"
+                        python3 --version
+
+                        echo "STEP 2: Creating virtual environment"
+                        python3 -m venv ../.venv
+
+                        echo "STEP 3: Activating virtual environment"
+                        . ../.venv/bin/activate
+
+                        echo "STEP 4: Checking pip"
+                        python -m pip --version
+
+                        echo "STEP 5: Upgrading pip"
+                        python -m pip install --upgrade pip
+
+                        echo "STEP 6: Checking requirements"
+                        ls -l requirements.txt
+
+                        echo "STEP 7: Installing dependencies"
+                        python -m pip install -r requirements.txt
+
+                        echo "STEP 8: Installing pytest"
+                        python -m pip install pytest
+
+                        echo "DEPENDENCIES INSTALLED SUCCESSFULLY"
+                    '''
+                }
             }
         }
 
         // 3. Unit Testing
         stage('Unit Testing') {
             steps {
-                sh '''
-                    . .venv/bin/activate
-                    pytest -v
-                '''
+                dir('AI-Driven-Secure-CI-CD-Pipeline') {
+                    sh '''
+                        set -eu
+
+                        . ../.venv/bin/activate
+
+                        echo "Running unit tests..."
+                        python -m pytest -v
+                    '''
+                }
             }
         }
 
         // 4. Trivy Filesystem Security Scan
         stage('Trivy Filesystem Scan') {
             steps {
-                sh '''
-                    mkdir -p reports
+                dir('AI-Driven-Secure-CI-CD-Pipeline') {
+                    sh '''
+                        set -eu
 
-                    trivy fs \
-                    --scanners vuln,secret,misconfig \
-                    --severity HIGH,CRITICAL \
-                    --format json \
-                    --output reports/trivy-fs-report.json \
-                    .
-                '''
+                        mkdir -p reports
+
+                        echo "Starting Trivy filesystem scan..."
+
+                        trivy fs \
+                            --scanners vuln,secret,misconfig \
+                            --severity HIGH,CRITICAL \
+                            --format json \
+                            --output reports/trivy-fs-report.json \
+                            .
+                    '''
+                }
             }
         }
 
         // 5. Docker Build
         stage('Docker Build') {
             steps {
-                sh '''
-                    docker build \
-                    -f docker/Dockerfile \
-                    -t ${APP_NAME}:${IMAGE_TAG} .
-                '''
+                dir('AI-Driven-Secure-CI-CD-Pipeline') {
+                    sh '''
+                        set -eu
+
+                        echo "Building Docker image..."
+
+                        docker build \
+                            -f docker/Dockerfile \
+                            -t ${APP_NAME}:${IMAGE_TAG} \
+                            .
+                    '''
+                }
             }
         }
 
         // 6. Trivy Docker Image Security Scan
         stage('Trivy Docker Image Scan') {
             steps {
-                sh '''
-                    trivy image \
-                    --severity HIGH,CRITICAL \
-                    --format json \
-                    --output reports/trivy-image-report.json \
-                    ${APP_NAME}:${IMAGE_TAG}
-                '''
+                dir('AI-Driven-Secure-CI-CD-Pipeline') {
+                    sh '''
+                        set -eu
+
+                        echo "Starting Docker image security scan..."
+
+                        trivy image \
+                            --severity HIGH,CRITICAL \
+                            --format json \
+                            --output reports/trivy-image-report.json \
+                            ${APP_NAME}:${IMAGE_TAG}
+                    '''
+                }
             }
         }
 
@@ -118,25 +146,37 @@ pipeline {
         stage('Push to Amazon ECR') {
             steps {
                 sh '''
-                    set -e
+                    set -eu
+
+                    echo "Getting AWS Account ID..."
 
                     ACCOUNT_ID=$(aws sts get-caller-identity \
-                    --query Account --output text)
+                        --query Account \
+                        --output text)
 
                     ECR_REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
 
                     ECR_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}"
 
-                    aws ecr get-login-password \
-                    --region ${AWS_REGION} | \
-                    docker login \
-                    --username AWS \
-                    --password-stdin ${ECR_REGISTRY}
+                    echo "Logging into Amazon ECR..."
 
-                    docker tag ${APP_NAME}:${IMAGE_TAG} \
-                    ${ECR_URI}:${IMAGE_TAG}
+                    aws ecr get-login-password \
+                        --region ${AWS_REGION} | \
+                        docker login \
+                            --username AWS \
+                            --password-stdin ${ECR_REGISTRY}
+
+                    echo "Tagging Docker image..."
+
+                    docker tag \
+                        ${APP_NAME}:${IMAGE_TAG} \
+                        ${ECR_URI}:${IMAGE_TAG}
+
+                    echo "Pushing Docker image..."
 
                     docker push ${ECR_URI}:${IMAGE_TAG}
+
+                    echo "IMAGE PUSHED SUCCESSFULLY"
                 '''
             }
         }
@@ -144,12 +184,20 @@ pipeline {
         // 8. Upload Security Reports to S3
         stage('Upload Security Reports') {
             steps {
-                sh '''
-                    aws s3 cp reports/ \
-                    s3://${ARTIFACT_BUCKET}/security-reports/build-${BUILD_NUMBER}/ \
-                    --recursive \
-                    --region ${AWS_REGION}
-                '''
+                dir('AI-Driven-Secure-CI-CD-Pipeline') {
+                    sh '''
+                        set -eu
+
+                        echo "Uploading security reports to S3..."
+
+                        aws s3 cp reports/ \
+                            s3://${ARTIFACT_BUCKET}/security-reports/build-${BUILD_NUMBER}/ \
+                            --recursive \
+                            --region ${AWS_REGION}
+
+                        echo "REPORTS UPLOADED SUCCESSFULLY"
+                    '''
+                }
             }
         }
 
@@ -157,19 +205,26 @@ pipeline {
         stage('Publish Deployment Version') {
             steps {
                 sh '''
-                    set -e
+                    set -eu
+
+                    echo "Getting AWS Account ID..."
 
                     ACCOUNT_ID=$(aws sts get-caller-identity \
-                    --query Account --output text)
+                        --query Account \
+                        --output text)
 
                     ECR_URI="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}"
 
+                    echo "Publishing image URI to SSM..."
+
                     aws ssm put-parameter \
-                    --name "/ai-devops/image-uri" \
-                    --type String \
-                    --value "${ECR_URI}" \
-                    --overwrite \
-                    --region ${AWS_REGION}
+                        --name "/ai-devops/image-uri" \
+                        --type String \
+                        --value "${ECR_URI}" \
+                        --overwrite \
+                        --region ${AWS_REGION}
+
+                    echo "SSM PARAMETER UPDATED SUCCESSFULLY"
                 '''
             }
         }
@@ -178,10 +233,16 @@ pipeline {
         stage('Deploy Application') {
             steps {
                 sh '''
+                    set -eu
+
+                    echo "Starting Auto Scaling Group instance refresh..."
+
                     aws autoscaling start-instance-refresh \
-                    --auto-scaling-group-name ${ASG_NAME} \
-                    --preferences '{"MinHealthyPercentage": 50, "MaxHealthyPercentage": 100}' \
-                    --region ${AWS_REGION}
+                        --auto-scaling-group-name ${ASG_NAME} \
+                        --preferences '{"MinHealthyPercentage": 50, "MaxHealthyPercentage": 100}' \
+                        --region ${AWS_REGION}
+
+                    echo "INSTANCE REFRESH STARTED SUCCESSFULLY"
                 '''
             }
         }
@@ -202,4 +263,3 @@ pipeline {
         }
     }
 }
-
