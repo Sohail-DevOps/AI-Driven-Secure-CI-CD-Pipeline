@@ -243,23 +243,37 @@ pipeline {
         }
 
         // 10. Deploy Application through Auto Scaling Group
-        stage('Deploy Application') {
+        stage('ASG Instance Refresh') {
             steps {
                 sh '''
                     set -eu
-
-                    echo "Starting Auto Scaling Group instance refresh..."
-
-                    aws autoscaling start-instance-refresh \
-                        --auto-scaling-group-name ${ASG_NAME} \
-                        --preferences '{"MinHealthyPercentage": 50, "MaxHealthyPercentage": 100}' \
-                        --region ${AWS_REGION}
-
-                    echo "INSTANCE REFRESH STARTED SUCCESSFULLY"
+        
+                    echo "Checking existing ASG instance refresh..."
+        
+                    STATUS=$(aws autoscaling describe-instance-refreshes \
+                        --auto-scaling-group-name ai-devops-asg \
+                        --region ap-southeast-2 \
+                        --query "InstanceRefreshes[0].Status" \
+                        --output text)
+        
+                    echo "Current refresh status: $STATUS"
+        
+                    if [ "$STATUS" = "InProgress" ] || [ "$STATUS" = "Pending" ]; then
+                        echo "An instance refresh is already running."
+                        echo "No new refresh will be started."
+                    else
+                        echo "Starting a new instance refresh..."
+        
+                        aws autoscaling start-instance-refresh \
+                            --auto-scaling-group-name ai-devops-asg \
+                            --preferences '{"MinHealthyPercentage": 50, "MaxHealthyPercentage": 100}' \
+                            --region ap-southeast-2
+        
+                        echo "Instance refresh started successfully."
+                    fi
                 '''
             }
         }
-    }
 
     post {
 
